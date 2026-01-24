@@ -1,0 +1,24 @@
+{
+  "string": [
+    {
+      "name": "module_desc",
+      "value": "Feedflow Entry Module"
+    },
+    {
+      "name": "EntryAbility_desc",
+      "value": "Feedflow Main Ability"
+    },
+    {
+      "name": "EntryAbility_label",
+      "value": "Feedflow"
+    },
+    {
+      "name": "app_name",
+      "value": "Feedflow"
+    },
+    {
+      "name": "select_community",
+      "value": "Select Community"
+    }
+  ]
+}

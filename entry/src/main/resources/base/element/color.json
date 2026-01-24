@@ -1,0 +1,36 @@
+{
+  "color": [
+    {
+      "name": "start_window_background",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "forum_background",
+      "value": "#F2F2F7"
+    },
+    {
+      "name": "forum_card",
+      "value": "#FFFFFF"
+    },
+    {
+      "name": "forum_text_primary",
+      "value": "#000000"
+    },
+    {
+      "name": "forum_text_secondary",
+      "value": "#A9A9AC"
+    },
+    {
+      "name": "forum_accent",
+      "value": "#007AFF"
+    },
+    {
+      "name": "forum_border",
+      "value": "#1A000000"
+    },
+    {
+      "name": "forum_accent_light",
+      "value": "#1A007AFF"
+    }
+  ]
+}

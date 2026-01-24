@@ -1,0 +1,56 @@
+{
+  "app": {
+    "signingConfigs": [
+      {
+        "name": "default",
+        "type": "HarmonyOS",
+        "material": {
+          "certpath": "C:\\Users\\zouyu\\.ohos\\config\\default_Feedflow_HtboTfgubiw3s4KH_3YX1rWIFfKqa_YXkyg_bSEqfCo=.cer",
+          "keyAlias": "debugKey",
+          "keyPassword": "0000001B62469ED3C965F75C3546A1036BECD00EC497652952AE8838E622749788DDCD803C9672AF39C7BE",
+          "profile": "C:\\Users\\zouyu\\.ohos\\config\\default_Feedflow_HtboTfgubiw3s4KH_3YX1rWIFfKqa_YXkyg_bSEqfCo=.p7b",
+          "signAlg": "SHA256withECDSA",
+          "storeFile": "C:\\Users\\zouyu\\.ohos\\config\\default_Feedflow_HtboTfgubiw3s4KH_3YX1rWIFfKqa_YXkyg_bSEqfCo=.p12",
+          "storePassword": "0000001B451C55FA0EF3CC8A3E871BA0F86466D6A91B9805E20AC5645254C6AC3B4EEACE5A00AD1B875624"
+        }
+      }
+    ],
+    "products": [
+      {
+        "name": "default",
+        "signingConfig": "default",
+        "targetSdkVersion": "6.0.2(22)",
+        "compatibleSdkVersion": "6.0.0(20)",
+        "runtimeOS": "HarmonyOS",
+        "buildOption": {
+          "strictMode": {
+            "caseSensitiveCheck": true,
+            "useNormalizedOHMUrl": true
+          }
+        }
+      }
+    ],
+    "buildModeSet": [
+      {
+        "name": "debug",
+      },
+      {
+        "name": "release"
+      }
+    ]
+  },
+  "modules": [
+    {
+      "name": "entry",
+      "srcPath": "./entry",
+      "targets": [
+        {
+          "name": "default",
+          "applyToProducts": [
+            "default"
+          ]
+        }
+      ]
+    }
+  ]
+}

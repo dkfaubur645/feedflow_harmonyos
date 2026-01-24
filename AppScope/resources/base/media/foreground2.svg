@@ -1,0 +1,9 @@
+<svg width="400" height="400" viewBox="0 0 400 400" fill="none" xmlns="http://www.w3.org/2000/svg">
+  <!-- RSS Waves -->
+  <circle cx="180" cy="240" r="24" fill="#007AFF"/>
+  <path d="M180 174 C222 174, 258 210, 258 252" stroke="#007AFF" stroke-width="26" fill="none" stroke-linecap="round"/>
+  <path d="M180 108 C276 108, 336 168, 336 264" stroke="#007AFF" stroke-width="26" fill="none" stroke-linecap="round"/>
+  <!-- Twisted 'f' semicircle at bottom -->
+  <path d="M132 264 C132 384, 372 384, 372 264" stroke="#007AFF" stroke-width="32" fill="none" stroke-linecap="round"/>
+  <path d="M252 312 V408 M216 360 H288" stroke="#007AFF" stroke-width="26" fill="none" stroke-linecap="round"/>
+</svg>
