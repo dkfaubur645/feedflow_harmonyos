@@ -57,6 +57,7 @@ export struct ThreadListView {
     if (isRefresh) {
         this.page = 1;
         this.hasMore = true;
+        this.isRefreshing = true;
     }
     
     // Block redundant triggers
@@ -70,18 +71,25 @@ export struct ThreadListView {
         
         if (newThreads.length === 0) {
             this.hasMore = false;
-        }
-        
-        if (isRefresh) {
-            this.threads = newThreads;
-            this.isRefreshing = false; 
-            this.isLocal = false; // Fresh data
-            // Save to Cache (Only Page 1)
-            const db = DatabaseManager.getInstance();
-            await db.saveCachedThreads(this.service.id, this.community.id, newThreads);
+            // Don't update threads or cache if we get empty result on refresh
+            if (isRefresh) {
+                console.warn('[S003] Network returned empty thread list on refresh, keeping existing data');
+                // Show warning toast but don't clear data
+                promptAction.showToast({
+                  message: L('threads_empty_retry'),
+                  duration: 2000
+                });
+            }
         } else {
-            // Append
-            if (newThreads.length > 0) {
+            // We have valid data
+            if (isRefresh) {
+                this.threads = newThreads;
+                this.isLocal = false; // Fresh data
+                // Save to Cache (Only Page 1)
+                const db = DatabaseManager.getInstance();
+                await db.saveCachedThreads(this.service.id, this.community.id, newThreads);
+            } else {
+                // Append for pagination
                 this.threads = this.threads.concat(newThreads);
             }
         }
@@ -99,8 +107,11 @@ export struct ThreadListView {
             duration: 3000
           });
         }
-        this.isRefreshing = false;
         this.hasMore = false;
+      } finally {
+        if (isRefresh) {
+            this.isRefreshing = false;
+        }
       }
     }
     this.isLoading = false;
@@ -129,7 +140,7 @@ export struct ThreadListView {
                  List({ scroller: this.scroller }) {
                     ForEach(this.threads, (thread: Thread, index: number) => {
                       ListItem() {
-                        this.ThreadRowBuilder(thread)
+                        this.ThreadRowBuilder(thread, this.service.id)
                       }
                       .onAppear(() => {
                         PrefetchManager.getInstance().prefetch(thread, this.service);
@@ -267,18 +278,19 @@ export struct ThreadListView {
     .backgroundColor($r('app.color.forum_background'))
   }
 
-  @Builder ThreadRowBuilder(thread: Thread) {
+  @Builder ThreadRowBuilder(thread: Thread, serviceId: string) {
     Column({ space: 4 }) {
       // Meta Row
       Row() {
-        Text("@" + thread.author.username)
-          .fontSize(11)
-          .fontWeight(FontWeight.Medium)
-          .fontColor($r('app.color.forum_text_secondary'))
-
-        Text(" • " + thread.timeAgo)
-          .fontSize(11)
-          .fontColor($r('app.color.forum_text_secondary'))
+        // Show author name only if:
+        // 1. Not RSS service, OR
+        // 2. RSS service but community is NOT hacker_podcast or ruanyifeng (i.e., show for oreilly)
+        if (!(serviceId === 'rss' && (thread.community.id === 'hacker_podcast' || thread.community.id === 'ruanyifeng'))) {
+          Text("@" + thread.author.username)
+            .fontSize(11)
+            .fontWeight(FontWeight.Medium)
+            .fontColor($r('app.color.forum_text_secondary'))
+        }
 
         Blank()
 

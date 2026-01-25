@@ -141,6 +141,7 @@ export class AppSettings {
       // Error Messages
       'cloudflare_blocked': { 'en': 'Cloudflare detected. Please verify via browser.', 'zh': 'Cloudflare 检测到。请通过浏览器验证。' },
       'threads_load_failed': { 'en': 'Failed to load threads', 'zh': '加载主题列表失败' },
+      'threads_empty_retry': { 'en': 'No threads received, keeping cached data', 'zh': '未获取到主题，保留缓存数据' },
       'thread_load_failed': { 'en': 'Failed to load thread details', 'zh': '加载主题详情失败' },
       'comments_load_failed': { 'en': 'Failed to load more comments', 'zh': '加载更多评论失败' },
     };

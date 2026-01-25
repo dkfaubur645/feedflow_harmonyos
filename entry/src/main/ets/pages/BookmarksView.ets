@@ -137,9 +137,7 @@ export struct BookmarksView {
         
         Blank()
         
-        Text(thread.timeAgo)
-          .fontSize(11)
-          .fontColor($r('app.color.forum_text_secondary'))
+
       }
       .width('100%')
       
@@ -152,13 +150,16 @@ export struct BookmarksView {
         .textOverflow({ overflow: TextOverflow.Ellipsis })
         .width('100%')
       
-      // Author and stats
+      // Author and stats - hide for specific RSS feeds
+
       Row() {
-        AvatarView({ urlOrName: thread.author.avatar, avatarSize: 20 })
-        Text(thread.author.username)
-          .fontSize(12)
-          .fontColor($r('app.color.forum_text_secondary'))
-          .margin({ left: 6 })
+        if (!(serviceId === 'rss' && (thread.community.id === 'hacker_podcast' || thread.community.id === 'ruanyifeng'))) {
+          AvatarView({ urlOrName: thread.author.avatar, avatarSize: 20 })
+          Text(thread.author.username)
+            .fontSize(12)
+            .fontColor($r('app.color.forum_text_secondary'))
+            .margin({ left: 6 })
+        }
         
         Blank()
         

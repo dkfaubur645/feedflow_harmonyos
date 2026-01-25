@@ -57,29 +57,39 @@ export class FourD4YService implements IForumService {
     try {
       const html = await this.fetchContent(url);
       const threads: Thread[] = [];
-      const rowRegex = /<tbody[^>]*id="(?:normalthread_|thread_)(\d+)"[^>]*>([\s\S]*?)<\/tbody>/gi;
-      let match: RegExpExecArray | null;
-
-      while ((match = rowRegex.exec(html)) !== null) {
-        const tid = match[1];
-        const rowContent = match[2];
-
-        const titleRegex = /href="viewthread\.php\?tid=\d+[^\"]*"[^>]*>([^<]+)<\/a>/i;
-        const titleMatch = rowContent.match(titleRegex);
+      // Parse thread list from mobile HTML structure
+      const threadRowsRegex = /<tr>([\s\S]*?viewthread\.php\?tid=\d+[\s\S]*?)<\/tr>/gi;
+      let rowMatch: RegExpExecArray | null;
+      
+      while ((rowMatch = threadRowsRegex.exec(html)) !== null) {
+        const rowContent = rowMatch[1];
+        
+        // Extract thread ID
+        const tidMatch = rowContent.match(/viewthread\.php\?tid=(\d+)/i);
+        if (!tidMatch) continue;
+        const tid = tidMatch[1];
+        
+        // Extract title
+        const titleMatch = rowContent.match(/<a[^>]*class="title"[^>]*>([^<]+)<\/a>/i);
         const title = titleMatch ? this.decodeHtmlEntities(titleMatch[1]) : "Unknown Title";
-
-        const authorRegex = /<td\s+class="author"[^>]*>[\s\S]*?<a[^>]*>([^<]+)<\/a>/i;
-        const authorMatch = rowContent.match(authorRegex);
+        
+        // Extract author (first user link in the row)
+        const authorMatch = rowContent.match(/<a href="space\.php\?uid=\d+"[^>]*>([^<]+)<\/a>/i);
         const authorName = authorMatch ? authorMatch[1].trim() : "Unknown";
-
-        const numsRegex = /<td\s+class="nums"[^>]*>[\s\S]*?<strong>(\d+)<\/strong>/i;
-        const numsMatch = rowContent.match(numsRegex);
-        const replyCount = numsMatch ? parseInt(numsMatch[1]) : 0;
-
+        
+        // Extract date (appears after author slash)
+        const dateMatch = rowContent.match(/\/\s*([^<]+)<\/p>/i);
+        const rawDate = dateMatch ? dateMatch[1].trim() : "";
+        const createdAt = rawDate ? this.formatDate(rawDate) : "";
+        
+        // Extract reply count
+        const replyMatch = rowContent.match(/<a[^>]*class="num"[^>]*>(\d+)<\/a>/i);
+        const replyCount = replyMatch ? parseInt(replyMatch[1]) : 0;
+        
         const author = new User("0", authorName, "", "Member");
-
+        
         if (!threads.find(t => t.id === tid)) {
-             threads.push(new Thread(tid, title, "", author, community, "", 0, replyCount, false));
+          threads.push(new Thread(tid, title, "", author, community, createdAt, 0, replyCount, false));
         }
       }
       return threads;
@@ -91,6 +101,7 @@ export class FourD4YService implements IForumService {
 
   async fetchThreadDetail(threadId: string, page: number): Promise<ThreadDetailResult> {
     const url = `${this.baseURL}/viewthread.php?tid=${threadId}&page=${page}`;
+    console.info(`[4D4Y] Fetching thread detail from: ${url}`);
     
     try {
       const html = await this.fetchContent(url);
@@ -103,58 +114,117 @@ export class FourD4YService implements IForumService {
       const fhMatch = html.match(formHashRegex);
       if (fhMatch) this.currentFormHash = fhMatch[1];
 
+      // Extract title from <title> tag (fallback)
       const titleRegex = /<title>(.*?)(?: - |<)/i;
       const titleMatch = html.match(titleRegex);
       const title = titleMatch ? this.decodeHtmlEntities(titleMatch[1]) : "Unknown Topic";
+      console.info(`[4D4Y] Extracted title: ${title}`);
       
-      const contentRegex = /id="postmessage_(\d+)"[^>]*>([\s\S]*?)<\/td>/gi;
-      const authorRegex = /class="postauthor"[^>]*>[\s\S]*?class="postinfo"[^>]*>[\s\S]*?<a[^>]*>([^<]+)<\/a>/gi;
-      
-      const authors: string[] = [];
-      let am: RegExpExecArray | null;
-      while ((am = authorRegex.exec(html)) !== null) {
-          authors.push(am[1].trim());
-      }
-      
-      const contents: ParsedContent[] = [];
-      let cm: RegExpExecArray | null;
-      while ((cm = contentRegex.exec(html)) !== null) {
-          contents.push(new ParsedContent(cm[1], cm[2]));
-      }
+      // Main post container (mobile version) - match everything until the detailbtn div
+      const mainPostRegex = /<div class="w bordertop detail">([\s\S]*?)<div class="w detailbtn bordertop">/i;
+      const mainPostMatch = html.match(mainPostRegex);
       
       let mainThread: Thread | null = null;
       const comments: Comment[] = [];
-      const count = Math.min(authors.length, contents.length);
-      for (let i = 0; i < count; i++) {
-          const authorName = authors[i];
-          const contentObj = contents[i];
-          const user = new User("0", authorName, "", "Member");
+      
+      if (mainPostMatch) {
+        const mainContent = mainPostMatch[1];
+        console.info(`[4D4Y] Found main post container, length: ${mainContent.length}`);
+        
+        // Extract author name (first link in sub div)
+        const authorRegex = /<div class="sub">[\s\S]*?<a href="space\.php\?uid=\d+"[^>]*>([^<]+)<\/a>/i;
+        const authorMatch = mainContent.match(authorRegex);
+        const authorName = authorMatch ? authorMatch[1].trim() : "Unknown";
+        console.info(`[4D4Y] Main post author: ${authorName}`);
+        
+        // Extract date
+        const dateRegex = /<em id="authorposton\d+">发表于 ([^<]+)<\/em>/i;
+        const dateMatch = mainContent.match(dateRegex);
+        const rawDate = dateMatch ? dateMatch[1].trim() : "";
+        const timeAgo = rawDate ? this.formatDate(rawDate) : "";
+        console.info(`[4D4Y] Main post date: ${rawDate}, formatted: ${timeAgo}`);
+        
+        // Extract main post content (detailcon div)
+        const contentRegex = /<div class="detailcon" id="pid\d+">([\s\S]*?)<\/div>/i;
+        const contentMatch = mainContent.match(contentRegex);
+        const mainPostHtml = contentMatch ? contentMatch[1] : "";
+        console.info(`[4D4Y] Main post HTML length: ${mainPostHtml.length}`);
+        const cleanedContent = this.cleanContent(mainPostHtml);
+        console.info(`[4D4Y] Main post cleaned length: ${cleanedContent.length}`);
+        
+        const user = new User("0", authorName, "", "Member");
+        const community = new Community(this.currentFid || "0", "", "", "", 0, 0);
+        
+        mainThread = new Thread(threadId, title, cleanedContent, user, community, timeAgo, 0, 0, false);
+      } else {
+        console.warn(`[4D4Y] No main post container found in HTML`);
+      }
+      
+      // Extract replies from replylist
+      const replyListRegex = /<div class="w replylist">[\s\S]*?<ul>([\s\S]*?)<\/ul>/i;
+      const replyListMatch = html.match(replyListRegex);
+      
+      if (replyListMatch) {
+        const replyListHtml = replyListMatch[1];
+        console.info(`[4D4Y] Found reply list, length: ${replyListHtml.length}`);
+        // Each reply is an <li id="pid\d+">...</li>
+        const replyRegex = /<li id="pid(\d+)">([\s\S]*?)<\/li>/gi;
+        let replyMatch: RegExpExecArray | null;
+        
+        while ((replyMatch = replyRegex.exec(replyListHtml)) !== null) {
+          const pid = replyMatch[1];
+          const replyContent = replyMatch[2];
           
-          if (page === 1 && i === 0) {
-              mainThread = new Thread(threadId, title, this.cleanContent(contentObj.text), user, new Community(this.currentFid || "0", "", "", "", 0, 0), "Just now", 0, count - 1, false);
-          } else {
-              comments.push(new Comment(contentObj.pid, user, this.cleanContent(contentObj.text), "", 0, null));
-          }
+          // Extract author from replytop
+          const replyAuthorRegex = /<div class="replytop">[\s\S]*?<a href="space\.php\?uid=\d+"[^>]*>([^<]+)<\/a>/i;
+          const replyAuthorMatch = replyContent.match(replyAuthorRegex);
+          const replyAuthorName = replyAuthorMatch ? replyAuthorMatch[1].trim() : "Unknown";
+          
+          // Extract date from replytop (format: / 2026-1-22 22:41 )
+          const replyDateRegex = /\/\s*([^<]+)\s*<\/div>/i;
+          const replyDateMatch = replyContent.match(replyDateRegex);
+          let replyRawDate = replyDateMatch ? replyDateMatch[1].trim() : "";
+          // Remove leading slash if present
+          replyRawDate = replyRawDate.replace(/^\s*\/?\s*/, '');
+          const replyTimeAgo = replyRawDate ? this.formatDate(replyRawDate) : "";
+          
+          // Extract reply text from replycon div
+          const replyTextRegex = /<div class="replycon">([\s\S]*?)<\/div>/i;
+          const replyTextMatch = replyContent.match(replyTextRegex);
+          const replyHtml = replyTextMatch ? replyTextMatch[1] : "";
+          const cleanedReply = this.cleanContent(replyHtml);
+          
+          const replyUser = new User("0", replyAuthorName, "", "Member");
+          comments.push(new Comment(pid, replyUser, cleanedReply, replyTimeAgo, 0, null));
+        }
+        console.info(`[4D4Y] Extracted ${comments.length} comments`);
+      } else {
+        console.warn(`[4D4Y] No reply list found in HTML`);
       }
       
       if (!mainThread) {
           mainThread = new Thread(threadId, title, "Error parsing content", new User("0", "System", "", ""), new Community("0", "", "", "", 0, 0), "", 0, 0, false);
       }
 
-      // 0. Extract Max Pages
+      // Extract total pages from seclist div
       let totalPages = 1;
-      const pagesRegex = /<div class="pages">([\s\S]*?)<\/div>/i;
+      const pagesRegex = /<div class="w seclist">[\s\S]*?<strong class="fade">(\d+)\/(\d+)<\/strong>/i;
       const pagesMatch = html.match(pagesRegex);
-      if (pagesMatch) {
-          const pagesContent = pagesMatch[1];
-          const numRegex = /(?:>|\s)(\d+)(?:<|\s)/g;
-          let nm: RegExpExecArray | null;
-          let nums: number[] = [];
-          while ((nm = numRegex.exec(pagesContent)) !== null) {
-              nums.push(parseInt(nm[1]));
+      if (pagesMatch && pagesMatch[2]) {
+          totalPages = parseInt(pagesMatch[2]);
+          console.info(`[4D4Y] Found total pages: ${totalPages}`);
+      } else {
+          // Fallback: look for page numbers in pagination
+          const pageNumRegex = /(?:>|\s)(\d+)(?:<|\s)/g;
+          let pageNums: number[] = [];
+          let pm: RegExpExecArray | null;
+          while ((pm = pageNumRegex.exec(html)) !== null) {
+              const num = parseInt(pm[1]);
+              if (num > 0 && num < 100) pageNums.push(num);
           }
-          if (nums.length > 0) {
-              totalPages = Math.max(...nums);
+          if (pageNums.length > 0) {
+              totalPages = Math.max(...pageNums);
+              console.info(`[4D4Y] Fallback total pages: ${totalPages}`);
           }
       }
       
@@ -363,5 +433,41 @@ export class FourD4YService implements IForumService {
       };
       return namedEntities[entity] || match;
     });
+  }
+
+  private formatDate(rawDate: string): string {
+    if (!rawDate) return "";
+    
+    try {
+      // Remove time portion if present
+      const dateStr = rawDate.split(' ')[0].trim();
+      const parts = dateStr.split('-');
+      if (parts.length < 3) return rawDate;
+      
+      const year = parseInt(parts[0]);
+      const month = parseInt(parts[1]);
+      const day = parseInt(parts[2]);
+      
+      // Validate date components
+      if (isNaN(year) || isNaN(month) || isNaN(day)) return rawDate;
+      if (month < 1 || month > 12 || day < 1 || day > 31) return rawDate;
+      
+      // Create a date object (local time)
+      const date = new Date(year, month - 1, day);
+      if (isNaN(date.getTime())) return rawDate;
+      
+      const now = new Date();
+      const diffMs = now.getTime() - date.getTime();
+      const diffDays = Math.floor(diffMs / (1000 * 60 * 60 * 24));
+      
+      if (diffDays < 1) return "today";
+      if (diffDays < 7) return `${diffDays}d`;
+      if (diffDays < 30) return `${Math.floor(diffDays / 7)}w`;
+      if (diffDays < 365) return `${Math.floor(diffDays / 30)}m`;
+      return `${Math.floor(diffDays / 365)}y`;
+    } catch (e) {
+      console.warn('[4D4Y] Date parsing failed for:', rawDate, e);
+      return rawDate;
+    }
   }
 }

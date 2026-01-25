@@ -18,6 +18,7 @@ export struct ThreadDetailView {
   @State totalPages: number = 1;
   @State replyingTo: Comment | null = null;
   @State isLocal: boolean = false;
+  @State isRefreshing: boolean = false;
 
   private scroller: Scroller = new Scroller();
 
@@ -47,8 +48,11 @@ export struct ThreadDetailView {
     await this.loadData();
   }
 
-   async loadData() {
-    if (!this.fullThread) {
+   async loadData(isRefresh: boolean = false) {
+    if (isRefresh) {
+        this.isRefreshing = true;
+    }
+    if (!this.fullThread && !isRefresh) {
         this.isLoading = true;
     }
     if (this.service && this.thread && this.service.fetchThreadDetail) {
@@ -83,9 +87,14 @@ export struct ThreadDetailView {
              duration: 3000
            });
          }
+       } finally {
+         this.isRefreshing = false;
+         this.isLoading = false;
        }
+    } else {
+      this.isRefreshing = false;
+      this.isLoading = false;
     }
-    this.isLoading = false;
   }
 
   build() {
@@ -101,60 +110,65 @@ export struct ThreadDetailView {
            if (this.isLoading && !this.fullThread) {
               Column() { LoadingProgress().color($r('app.color.forum_accent')).width(40).height(40) }.height('100%').justifyContent(FlexAlign.Center)
            } else {
-              List({ scroller: this.scroller }) {
-                 ListItem() {
-                    this.MainPostBuilder()
-                 }
-
-                 ForEach(this.comments, (comment: Comment) => {
+              Refresh({ refreshing: $$this.isRefreshing, offset: 120, friction: 100 }) {
+                 List({ scroller: this.scroller }) {
                     ListItem() {
-                       this.CommentRowBuilder(comment)
+                       this.MainPostBuilder()
                     }
-                 }, (comment: Comment) => comment.id)
-                 
-                 // Bottom Padding
-                 ListItem().height(100)
-              }
-              .width('100%')
-              .layoutWeight(1)
-              .scrollBar(BarState.Auto)
-              .onReachEnd(async () => {
-                  // Prevent loading more if we are currently refreshing the initial data
-                  // or if we are already loading a page.
-                  if (this.isLoading) {
-                      return;
-                  }
 
-                  if (this.page < this.totalPages) {
-                      console.info('[S004] Loading next page comments...');
-                      this.page++;
-                      // Avoiding full screen loading for pagination
-                      // Ideally show footer spinner.
-                      if (this.service && this.thread && this.service.fetchThreadDetail) {
-                           try {
-                               const result = await this.service.fetchThreadDetail(this.thread.id, this.page);
-                               if (result.comments.length > 0) {
-                                   this.comments = this.comments.concat(result.comments);
-                               } else {
-                                   console.info('[S004] No more comments.');
-                               }
-                           } catch (e) {
-                               console.error('[S004] Pagination Failed', e);
-                               const errorMsg = String(e);
-                               if (errorMsg.includes("CLOUDFLARE_BLOCKED")) {
-                                 promptAction.showToast({
-                                   message: L('cloudflare_blocked'),
-                                   duration: 3000
-                                 });
-                               } else {
-                                 promptAction.showToast({
-                                   message: L('comments_load_failed'),
-                                   duration: 3000
-                                 });
-                               }
-                           }
-                      }
-                  }
+                    ForEach(this.comments, (comment: Comment) => {
+                       ListItem() {
+                          this.CommentRowBuilder(comment)
+                       }
+                    }, (comment: Comment) => comment.id)
+                    
+                    // Bottom Padding
+                    ListItem().height(100)
+                 }
+                 .width('100%')
+                 .layoutWeight(1)
+                 .scrollBar(BarState.Auto)
+                 .onReachEnd(async () => {
+                     // Prevent loading more if we are currently refreshing the initial data
+                     // or if we are already loading a page.
+                     if (this.isLoading || this.isRefreshing) {
+                         return;
+                     }
+
+                     if (this.page < this.totalPages) {
+                         console.info('[S004] Loading next page comments...');
+                         this.page++;
+                         // Avoiding full screen loading for pagination
+                         // Ideally show footer spinner.
+                         if (this.service && this.thread && this.service.fetchThreadDetail) {
+                              try {
+                                  const result = await this.service.fetchThreadDetail(this.thread.id, this.page);
+                                  if (result.comments.length > 0) {
+                                      this.comments = this.comments.concat(result.comments);
+                                  } else {
+                                      console.info('[S004] No more comments.');
+                                  }
+                              } catch (e) {
+                                  console.error('[S004] Pagination Failed', e);
+                                  const errorMsg = String(e);
+                                  if (errorMsg.includes("CLOUDFLARE_BLOCKED")) {
+                                    promptAction.showToast({
+                                      message: L('cloudflare_blocked'),
+                                      duration: 3000
+                                    });
+                                  } else {
+                                    promptAction.showToast({
+                                      message: L('comments_load_failed'),
+                                      duration: 3000
+                                    });
+                                  }
+                              }
+                         }
+                     }
+                 })
+              }
+              .onRefreshing(() => {
+                  this.loadData(true);
               })
            }
         }
@@ -215,8 +229,11 @@ export struct ThreadDetailView {
         })
 
         if (this.fullThread) {
+
              Row({ space: 8 }) {
-                 AvatarView({ urlOrName: this.fullThread.author.avatar, avatarSize: 32 })
+                 if (!(this.service.id === 'rss' && (this.fullThread.community.id === 'hacker_podcast' || this.fullThread.community.id === 'ruanyifeng'))) {
+                     AvatarView({ urlOrName: this.fullThread.author.avatar, avatarSize: 32 })
+                 }
                  Column({ space: 2 }) {
                      Text(this.fullThread.title)
                         .fontSize(14)
@@ -224,9 +241,11 @@ export struct ThreadDetailView {
                         .fontColor($r('app.color.forum_text_primary'))
                         .maxLines(1)
                         .textOverflow({ overflow: TextOverflow.Ellipsis })
-                     Text(this.fullThread.author.username)
-                        .fontSize(12)
-                        .fontColor($r('app.color.forum_text_secondary'))
+                     if (!(this.service.id === 'rss' && (this.fullThread.community.id === 'hacker_podcast' || this.fullThread.community.id === 'ruanyifeng'))) {
+                         Text(this.fullThread.author.username)
+                            .fontSize(12)
+                            .fontColor($r('app.color.forum_text_secondary'))
+                     }
                  }
                  .layoutWeight(1)
                  .alignItems(HorizontalAlign.Start)
@@ -326,11 +345,16 @@ export struct ThreadDetailView {
   }
 
   @Builder CommentRowBuilder(c: Comment) {
+
     Row({ space: 12 }) {
-        AvatarView({ urlOrName: c.author.avatar, avatarSize: 32 })
+        if (!(this.service.id === 'rss' && (this.thread.community.id === 'hacker_podcast' || this.thread.community.id === 'ruanyifeng'))) {
+            AvatarView({ urlOrName: c.author.avatar, avatarSize: 32 })
+        }
         Column({ space: 8 }) {
             Row() {
-                Text(c.author.username).fontSize(14).fontWeight(FontWeight.Bold).fontColor($r('app.color.forum_text_primary'))
+                if (!(this.service.id === 'rss' && (this.thread.community.id === 'hacker_podcast' || this.thread.community.id === 'ruanyifeng'))) {
+                    Text(c.author.username).fontSize(14).fontWeight(FontWeight.Bold).fontColor($r('app.color.forum_text_primary'))
+                }
                 Blank()
                 Text(L('reply'))
                   .fontSize(14)
@@ -340,7 +364,7 @@ export struct ThreadDetailView {
                       this.replyingTo = c;
                       this.replyText = `@${c.author.username} `;
                   })
-                Text(c.timeAgo).fontSize(12).fontColor($r('app.color.forum_text_secondary'))
+
             }
             .width('100%')
             
