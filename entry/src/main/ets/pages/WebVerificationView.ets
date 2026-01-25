@@ -2,6 +2,7 @@ import webview from '@ohos.web.webview';
 import { DatabaseManager } from '../database/DatabaseManager';
 import promptAction from '@ohos.promptAction';
 import { L } from '../services/AppSettings';
+import { NetworkConstants } from '../utils/NetworkConstants';
 
 @Component
 export struct WebVerificationView {
@@ -22,8 +23,7 @@ export struct WebVerificationView {
     }
   }
 
-  // Custom UA for Cloudflare: Desktop Safari on macOS - often trusted more than mobile
-  private static readonly USER_AGENT = "Mozilla/5.0 (Macintosh; Intel Mac OS X 14_2) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Safari/605.1.15";
+
   
   controller: webview.WebviewController = new webview.WebviewController();
 
@@ -105,7 +105,7 @@ export struct WebVerificationView {
           .cacheMode(CacheMode.Default)
           .onControllerAttached(() => {
              console.info(`[WebVerify] Controller attached, setting UA`);
-             this.controller.setCustomUserAgent(WebVerificationView.USER_AGENT);
+             this.controller.setCustomUserAgent(NetworkConstants.USER_AGENT);
           })
           .onPageBegin(() => {
              this.isLoading = true;

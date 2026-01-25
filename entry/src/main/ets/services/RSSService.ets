@@ -1,5 +1,6 @@
 import http from '@ohos.net.http';
 import { IForumService, Community, ForumSiteId, Thread, User, Comment, ThreadDetailResult } from '../model/Models';
+import { NetworkConstants } from '../utils/NetworkConstants';
 
 interface RSSFeedInfo {
   id: string;
@@ -69,7 +70,7 @@ export class RSSService implements IForumService {
       const response = await httpRequest.request(url, {
         method: http.RequestMethod.GET,
         header: {
-          'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Mobile/15E148 Safari/604.1',
+          'User-Agent': NetworkConstants.USER_AGENT,
           'Accept': 'text/xml, application/xml, text/html, */*'
         },
         expectDataType: http.HttpDataType.STRING,

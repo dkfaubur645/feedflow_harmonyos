@@ -1,5 +1,6 @@
 import http from '@ohos.net.http';
 import { IForumService, Community, ForumSiteId, Thread, User, Comment, ThreadDetailResult } from '../model/Models';
+import { NetworkConstants } from '../utils/NetworkConstants';
 
 export class HackerNewsService implements IForumService {
   id: string = ForumSiteId.HackerNews;
@@ -153,7 +154,7 @@ export class HackerNewsService implements IForumService {
         method: http.RequestMethod.GET,
         header: {
           'Accept': 'application/json',
-          'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Mobile/15E148 Safari/604.1'
+          'User-Agent': NetworkConstants.USER_AGENT
         },
         expectDataType: http.HttpDataType.STRING,
         readTimeout: 30000,

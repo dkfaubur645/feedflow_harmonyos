@@ -1,6 +1,7 @@
 import http from '@ohos.net.http';
 import { IForumService, Community, ForumSiteId, Thread, User, Comment, ThreadDetailResult } from '../model/Models';
 import { DatabaseManager } from '../database/DatabaseManager';
+import { NetworkConstants } from '../utils/NetworkConstants';
 
 export class V2EXService implements IForumService {
   id: string = ForumSiteId.V2EX;
@@ -227,7 +228,7 @@ export class V2EXService implements IForumService {
       const response = await httpRequest.request(url, {
         method: http.RequestMethod.GET,
         header: {
-          'User-Agent': "Mozilla/5.0 (iPhone; CPU iPhone OS 17_2 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Mobile/15E148 Safari/604.1",
+          'User-Agent': NetworkConstants.USER_AGENT,
           'Accept': 'text/html,application/xhtml+xml,application/xml;q=0.9,*/*;q=0.8',
           'Accept-Language': 'zh-CN,zh;q=0.9,en-US;q=0.8',
           'Referer': 'https://v2ex.com/',

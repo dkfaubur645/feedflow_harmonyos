@@ -4,6 +4,7 @@ import { IForumService, Community, ForumSiteId, Thread, User, Comment, ThreadDet
 import { DatabaseManager } from '../database/DatabaseManager';
 import { CacheManager } from '../utils/CacheManager';
 import { GBKHelper } from '../utils/GBKHelper';
+import { NetworkConstants } from '../utils/NetworkConstants';
 
 export class FourD4YService implements IForumService {
   id: string = ForumSiteId.FourD4Y;
@@ -211,7 +212,7 @@ export class FourD4YService implements IForumService {
               extraData: bodyString,
               header: {
                  'Content-Type': 'application/x-www-form-urlencoded',
-                 'User-Agent': "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+                 'User-Agent': NetworkConstants.USER_AGENT,
                  'Cookie': cookies,
                  'Referer': `${this.baseURL}/viewthread.php?tid=${threadId}`,
                  'Origin': "https://www.4d4y.com"
@@ -260,7 +261,7 @@ export class FourD4YService implements IForumService {
         extraData: postBody,
         header: {
           'Content-Type': 'application/x-www-form-urlencoded',
-          'User-Agent': "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+          'User-Agent': NetworkConstants.USER_AGENT
         },
         expectDataType: http.HttpDataType.STRING
       });
@@ -289,7 +290,7 @@ export class FourD4YService implements IForumService {
       const response = await httpRequest.request(url, {
         method: http.RequestMethod.GET,
         header: {
-          'User-Agent': "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+          'User-Agent': NetworkConstants.USER_AGENT,
           'Cookie': cookies
         },
         expectDataType: http.HttpDataType.ARRAY_BUFFER

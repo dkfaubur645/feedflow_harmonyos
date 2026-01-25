@@ -1,6 +1,7 @@
 import http from '@ohos.net.http';
 import { IForumService, Community, ForumSiteId, Thread, User, Comment, ThreadDetailResult } from '../model/Models';
 import { DatabaseManager } from '../database/DatabaseManager';
+import { NetworkConstants } from '../utils/NetworkConstants';
 
 export class LinuxDoService implements IForumService {
   id: string = ForumSiteId.LinuxDo;
@@ -210,7 +211,7 @@ export class LinuxDoService implements IForumService {
 
       const headers: Record<string, string> = {
         // 'User-Agent': 'Mozilla/5.0 (Macintosh; Intel Mac OS X 14_2) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.2 Safari/605.1.15',
-        'User-Agent': 'Mozilla/5.0 (iPhone; CPU iPhone OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Mobile/15E148',
+        'User-Agent': NetworkConstants.USER_AGENT,
         'Accept': 'application/json, text/plain, */*',
         'Accept-Language': 'zh-CN,zh;q=0.9,en-US;q=0.8',
         'Referer': 'https://linux.do/',

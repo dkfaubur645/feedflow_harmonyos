@@ -113,7 +113,7 @@ export struct ThreadDetailView {
                  }, (comment: Comment) => comment.id)
                  
                  // Bottom Padding
-                 ListItem().height(30)
+                 ListItem().height(100)
               }
               .width('100%')
               .layoutWeight(1)
@@ -242,7 +242,7 @@ export struct ThreadDetailView {
         Row({ space: 16 }) {
             // Bookmark Button
             Stack() {
-                Image(this.fullThread?.isLiked ? $r('app.media.ic_bookmark_fill') : $r('app.media.ic_bookmark_fill')) 
+                Image(this.fullThread?.isLiked ? $r('app.media.ic_bookmark_outline') : $r('app.media.ic_bookmark_fill'))
                   .width(24).height(24)
                   .fillColor(this.fullThread?.isLiked ? $r('app.color.forum_accent') : $r('app.color.forum_text_primary'))
             }

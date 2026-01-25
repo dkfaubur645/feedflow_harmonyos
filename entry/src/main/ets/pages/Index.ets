@@ -21,6 +21,7 @@ struct Index {
   @State services: IForumService[] = [];
   @State isDarkMode: boolean = true;
   @State currentLanguage: string = 'en';
+  @State selectCommunityText: string = '';
 
   @Provide('pathStack') pathStack: NavPathStack = new NavPathStack();
 
@@ -37,6 +38,7 @@ struct Index {
     await AppSettings.getInstance().init();
     this.isDarkMode = AppSettings.getInstance().isDarkMode;
     this.currentLanguage = AppSettings.getInstance().currentLanguage;
+    this.selectCommunityText = L('select_community');
     
     // Apply initial theme
     context.getApplicationContext().setColorMode(
@@ -77,6 +79,7 @@ struct Index {
   async toggleLanguage() {
     this.currentLanguage = this.currentLanguage === 'en' ? 'zh' : 'en';
     await AppSettings.getInstance().setLanguage(this.currentLanguage);
+    this.selectCommunityText = L('select_community');
     console.info(`[F002] Language: ${this.currentLanguage}`);
   }
 
@@ -92,7 +95,7 @@ struct Index {
         // MAIN CONTENT (Header + Grid)
         Column({ space: 24 }) {
           // TITLE
-          Text(L('select_community'))
+          Text(this.selectCommunityText).id(this.currentLanguage)
             .fontSize(22)
             .fontWeight(FontWeight.Bold)
             .fontColor($r('app.color.forum_text_primary'))
