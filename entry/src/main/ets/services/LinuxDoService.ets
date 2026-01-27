@@ -1,7 +1,156 @@
 import http from '@ohos.net.http';
+import webview from '@ohos.web.webview';
 import { IForumService, Community, ForumSiteId, Thread, User, Comment, ThreadDetailResult } from '../model/Models';
 import { DatabaseManager } from '../database/DatabaseManager';
 import { NetworkConstants } from '../utils/NetworkConstants';
+
+/**
+ * WebView-based HTTP client that bypasses Cloudflare by using the browser's TLS stack.
+ * This singleton manages a hidden WebView and routes fetch requests through it.
+ */
+interface PendingRequest {
+  resolve: (data: string) => void;
+  reject: (error: Error) => void;
+  timeout: number;
+}
+
+export class WebViewHttpClient {
+  private static instance: WebViewHttpClient | null = null;
+  private controller: webview.WebviewController | null = null;
+  private isReady: boolean = false;
+  private pendingRequests: Map<string, PendingRequest> = new Map();
+  private requestIdCounter: number = 0;
+
+  private constructor() {}
+
+  static getInstance(): WebViewHttpClient {
+    if (!WebViewHttpClient.instance) {
+      WebViewHttpClient.instance = new WebViewHttpClient();
+    }
+    return WebViewHttpClient.instance;
+  }
+
+  /**
+   * Initialize with a WebviewController. Call this from your UI component.
+   */
+  initialize(controller: webview.WebviewController): void {
+    this.controller = controller;
+    this.isReady = true;
+    console.info('[WebViewHttpClient] Initialized with controller');
+  }
+
+  /**
+   * Check if the client is ready to make requests
+   */
+  isInitialized(): boolean {
+    return this.isReady && this.controller !== null;
+  }
+
+  /**
+   * Handle response from WebView JavaScript
+   */
+  handleResponse(requestId: string, success: boolean, data: string): void {
+    const pending = this.pendingRequests.get(requestId);
+    if (pending) {
+      clearTimeout(pending.timeout);
+      this.pendingRequests.delete(requestId);
+
+      if (success) {
+        pending.resolve(data);
+      } else {
+        pending.reject(new Error(data));
+      }
+    }
+  }
+
+  /**
+   * Fetch JSON data through the WebView
+   */
+  async fetchJson(url: string, timeoutMs: number = 30000): Promise<Object> {
+    if (!this.isInitialized()) {
+      throw new Error('WebViewHttpClient not initialized. Call initialize() first.');
+    }
+
+    const requestId = `req_${++this.requestIdCounter}_${Date.now()}`;
+
+    return new Promise<Object>((resolve, reject) => {
+      // Set up timeout
+      const timeoutHandle = setTimeout(() => {
+        this.pendingRequests.delete(requestId);
+        reject(new Error(`Request timeout for ${url}`));
+      }, timeoutMs) as number;
+
+      // Store the pending request
+      this.pendingRequests.set(requestId, {
+        resolve: (data: string) => {
+          try {
+            const parsed = JSON.parse(data) as Object;
+            resolve(parsed);
+          } catch (e) {
+            reject(new Error(`JSON parse error: ${String(e)}`));
+          }
+        },
+        reject: reject,
+        timeout: timeoutHandle
+      });
+
+      // Execute fetch in WebView context
+      const script = `
+        (async () => {
+          const requestId = '${requestId}';
+          try {
+            const response = await fetch('${url}', {
+              method: 'GET',
+              headers: {
+                'Accept': 'application/json, text/plain, */*',
+                'X-Requested-With': 'XMLHttpRequest'
+              },
+              credentials: 'include'
+            });
+            
+            if (!response.ok) {
+              if (response.status === 403) {
+                window.NativeBridge.onFetchResult(requestId, false, 'CLOUDFLARE_BLOCKED');
+              } else {
+                window.NativeBridge.onFetchResult(requestId, false, 'HTTP_ERROR_' + response.status);
+              }
+              return;
+            }
+            
+            const text = await response.text();
+            window.NativeBridge.onFetchResult(requestId, true, text);
+          } catch (e) {
+            window.NativeBridge.onFetchResult(requestId, false, e.message || 'Unknown error');
+          }
+        })();
+        true;
+      `;
+
+      try {
+        this.controller!.runJavaScript(script);
+        console.info(`[WebViewHttpClient] Dispatched fetch for ${url} (${requestId})`);
+      } catch (e) {
+        this.pendingRequests.delete(requestId);
+        clearTimeout(timeoutHandle);
+        reject(new Error(`Failed to execute script: ${String(e)}`));
+      }
+    });
+  }
+}
+
+/**
+ * Native bridge class to receive callbacks from WebView JavaScript.
+ * Register this with the WebView using registerJavaScriptProxy.
+ */
+export class WebViewNativeBridge {
+  /**
+   * Called from JavaScript when a fetch completes
+   */
+  onFetchResult(requestId: string, success: boolean, data: string): void {
+    console.info(`[WebViewNativeBridge] Received result for ${requestId}, success: ${success}, length: ${data.length}`);
+    WebViewHttpClient.getInstance().handleResponse(requestId, success, data);
+  }
+}
 
 export class LinuxDoService implements IForumService {
   id: string = ForumSiteId.LinuxDo;
@@ -11,6 +160,25 @@ export class LinuxDoService implements IForumService {
   private baseURL = "https://linux.do";
   // Request deduplication: Map of URL -> Promise to prevent concurrent requests to the same endpoint
   private requestCache: Map<string, Promise<Object>> = new Map();
+  // Flag to use WebView-based fetch (bypasses Cloudflare)
+  private useWebViewFetch: boolean = true;
+
+  /**
+   * Enable or disable WebView-based fetching.
+   * When enabled, requests go through WebView's browser stack (bypasses Cloudflare).
+   * When disabled, uses net.http directly (may be blocked by Cloudflare).
+   */
+  setUseWebViewFetch(enabled: boolean): void {
+    this.useWebViewFetch = enabled;
+    console.info(`[LinuxDo] WebView fetch ${enabled ? 'enabled' : 'disabled'}`);
+  }
+
+  /**
+   * Check if WebView client is ready
+   */
+  isWebViewReady(): boolean {
+    return WebViewHttpClient.getInstance().isInitialized();
+  }
 
   async fetchCategories(): Promise<Community[]> {
     const url = `${this.baseURL}/categories.json`;
@@ -204,6 +372,22 @@ export class LinuxDoService implements IForumService {
   }
 
   private async performFetchJson(url: string): Promise<Object> {
+    // Try WebView fetch first if enabled and ready
+    if (this.useWebViewFetch && WebViewHttpClient.getInstance().isInitialized()) {
+      console.info(`[LinuxDo] Using WebView fetch for ${url}`);
+      try {
+        return await WebViewHttpClient.getInstance().fetchJson(url);
+      } catch (err) {
+        console.warn(`[LinuxDo] WebView fetch failed, falling back to net.http: ${String(err)}`);
+        // Fall through to net.http
+      }
+    }
+
+    // Fallback to net.http (may be blocked by Cloudflare)
+    return this.performNetHttpFetch(url);
+  }
+
+  private async performNetHttpFetch(url: string): Promise<Object> {
     const httpRequest = http.createHttp();
     try {
       const cookies: string = await DatabaseManager.getInstance().getCookies(this.id);
@@ -298,27 +482,27 @@ export class LinuxDoService implements IForumService {
 }
 
 // Interfaces for Discourse JSON - Flattened for ArkTS Parity
-interface LinuxDoCategory {
+export interface LinuxDoCategory {
   id: number;
   name: string;
   description?: string;
   topic_count?: number;
 }
 
-interface LinuxDoCategoryList {
+export interface LinuxDoCategoryList {
   categories: LinuxDoCategory[];
 }
 
-interface LinuxDoCategoriesResponse {
+export interface LinuxDoCategoriesResponse {
   category_list: LinuxDoCategoryList;
 }
 
-interface LinuxDoPoster {
+export interface LinuxDoPoster {
   user_id: number;
   description: string;
 }
 
-interface LinuxDoTopic {
+export interface LinuxDoTopic {
   id: number;
   title: string;
   fancy_title?: string;
@@ -329,22 +513,22 @@ interface LinuxDoTopic {
   posters: LinuxDoPoster[];
 }
 
-interface LinuxDoTopicList {
+export interface LinuxDoTopicList {
   topics: LinuxDoTopic[];
 }
 
-interface LinuxDoLatestResponse {
+export interface LinuxDoLatestResponse {
   users?: LinuxDoUser[];
   topic_list: LinuxDoTopicList;
 }
 
-interface LinuxDoUser {
+export interface LinuxDoUser {
   id: number;
   username: string;
   avatar_template: string;
 }
 
-interface LinuxDoPost {
+export interface LinuxDoPost {
   id: number;
   user_id: number;
   username: string;
@@ -357,11 +541,11 @@ interface LinuxDoPost {
   score?: number;
 }
 
-interface LinuxDoPostStream {
+export interface LinuxDoPostStream {
   posts: LinuxDoPost[];
 }
 
-interface LinuxDoThreadDetailResponse {
+export interface LinuxDoThreadDetailResponse {
   id: number;
   title: string;
   tags?: string[];

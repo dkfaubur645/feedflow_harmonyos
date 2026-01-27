@@ -262,9 +262,8 @@ export struct LoginView {
     const siteIds = ['4d4y', 'linux_do', 'hackernews', 'v2ex', 'rss'];
     const siteId = siteIds[this.selectedSiteIndex];
     
-    const context = getContext(this);
     const db = DatabaseManager.getInstance();
-    await db.init(context);
+    // Database is already initialized by EntryAbility, no need to re-initialize
     
     const services = ForumManager.getAllServices();
     const service = services.find(s => s.id === siteId);

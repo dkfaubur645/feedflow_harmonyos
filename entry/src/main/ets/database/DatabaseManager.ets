@@ -1,6 +1,7 @@
 import relationalStore from '@ohos.data.relationalStore';
 import { EncryptionHelper } from '../utils/EncryptionHelper';
 import { Thread, ThreadDetailResult, Community, BookmarkEntry } from '../model/Models';
+import common from '@ohos.app.ability.common';
 
 export class DatabaseManager {
   private static instance: DatabaseManager;
@@ -20,7 +21,7 @@ export class DatabaseManager {
     return DatabaseManager.instance;
   }
 
-  public async init(context: Context): Promise<void> {
+  public async init(context: common.UIAbilityContext): Promise<void> {
     if (this.initPromise) return this.initPromise;
     
     this.initPromise = (async () => {
