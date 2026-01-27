@@ -59,9 +59,11 @@ export class ForumManager {
       new LinuxDoService()            // Line 3, Column 1
     ];
     
-    // Cache services by ID for quick lookup
-    services.forEach(s => ForumManager.serviceCache.set(s.id, s));
-    
+    // Cache services for lookup
+    services.forEach(s => {
+      ForumManager.serviceCache.set(s.id, s);
+    });
+
     return services;
   }
   

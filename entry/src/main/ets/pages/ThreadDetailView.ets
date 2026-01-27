@@ -1,6 +1,7 @@
 import { Comment, IForumService, Thread, User, ThreadDetailResult, ImageViewerParam, AISummaryParam } from '../model/Models';
 import { AvatarView } from '../components/AvatarView';
 import { DatabaseManager } from '../database/DatabaseManager';
+import { CloudflareChallengeManager } from '../services/WebViewHttpClientSetup';
 import promptAction from '@ohos.promptAction';
 import { L } from '../services/AppSettings';
 
@@ -21,9 +22,22 @@ export struct ThreadDetailView {
   @State isRefreshing: boolean = false;
 
   private scroller: Scroller = new Scroller();
+  private challengeCompleteCallback: () => void = () => {};
 
   aboutToAppear() {
+    // Register for Cloudflare challenge completion to auto-retry
+    this.challengeCompleteCallback = () => {
+      console.info('[S004] Cloudflare challenge complete, retrying...');
+      this.loadData(true);
+    };
+    CloudflareChallengeManager.getInstance().onChallengeComplete(this.challengeCompleteCallback);
+
     this.loadInitialData();
+  }
+
+  aboutToDisappear() {
+    // Unregister callback
+    CloudflareChallengeManager.getInstance().offChallengeComplete(this.challengeCompleteCallback);
   }
 
   async loadInitialData() {
@@ -81,6 +95,8 @@ export struct ThreadDetailView {
              message: L('cloudflare_blocked'),
              duration: 3000
            });
+           // Trigger Cloudflare challenge view
+           CloudflareChallengeManager.getInstance().triggerChallenge('https://linux.do/');
          } else {
            promptAction.showToast({
              message: L('thread_load_failed'),
@@ -156,6 +172,8 @@ export struct ThreadDetailView {
                                       message: L('cloudflare_blocked'),
                                       duration: 3000
                                     });
+                                    // Trigger Cloudflare challenge view
+                                    CloudflareChallengeManager.getInstance().triggerChallenge('https://linux.do/');
                                   } else {
                                     promptAction.showToast({
                                       message: L('comments_load_failed'),

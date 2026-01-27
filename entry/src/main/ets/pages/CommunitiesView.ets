@@ -1,5 +1,6 @@
 import { Community, IForumService } from '../model/Models';
 import { DatabaseManager } from '../database/DatabaseManager';
+import { ForumManager } from '../model/ForumManager';
 import promptAction from '@ohos.promptAction';
 import { L } from '../services/AppSettings';
 
@@ -18,15 +19,25 @@ export struct CommunitiesView {
   @State isLocal: boolean = false;
   @State isBlocked: boolean = false;
 
+  private currentService: IForumService | null = null;
+
   aboutToAppear() {
+    // Re-acquire the service instance from ForumManager to ensure methods are preserved
+    // (NavPathStack params or @Prop might strip methods during cloning)
+    if (this.service) {
+      this.currentService = ForumManager.getService(this.service.id);
+      if (!this.currentService) {
+        this.currentService = this.service;
+      }
+    }
     this.loadInitialData();
   }
 
   async loadInitialData() {
     // 1. Load Cache
-    if (this.service) {
+    if (this.currentService) {
       const db = DatabaseManager.getInstance();
-      const cached = await db.getCommunities(this.service.id);
+      const cached = await db.getCommunities(this.currentService.id);
       if (cached && cached.length > 0) {
         this.communities = cached;
         this.isLoading = false;
@@ -43,15 +54,15 @@ export struct CommunitiesView {
       this.isLoading = true;
     }
     this.isBlocked = false;
-    if (this.service) {
+    if (this.currentService) {
       try {
-        const result = await this.service.fetchCategories();
+        const result = await this.currentService.fetchCategories();
         this.communities = result;
         this.isLocal = false;
         
         // Save to Cache
         const db = DatabaseManager.getInstance();
-        await db.saveCommunities(this.service.id, result);
+        await db.saveCommunities(this.currentService.id, result);
       } catch (e) {
         console.error('[S002] Fetch communities failed', e);
         if (String(e).includes("CLOUDFLARE_BLOCKED")) {

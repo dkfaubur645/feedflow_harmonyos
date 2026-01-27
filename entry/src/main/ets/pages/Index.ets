@@ -14,7 +14,7 @@ import { AppSettings, L } from '../services/AppSettings';
 import { DatabaseManager } from '../database/DatabaseManager';
 import common from '@ohos.app.ability.common';
 import ConfigurationConstant from '@ohos.app.ability.ConfigurationConstant';
-import { WebViewHttpClientSetup } from '../services/WebViewHttpClientSetup';
+import { WebViewHttpClientSetup, CloudflareChallengeView, CloudflareChallengeManager } from '../services/WebViewHttpClientSetup';
 
 @Entry
 @Component
@@ -23,6 +23,8 @@ struct Index {
   @State isDarkMode: boolean = true;
   @State currentLanguage: string = 'en';
   @State selectCommunityText: string = '';
+  @State showCloudflareChallenge: boolean = false;
+  @State challengeUrl: string = 'https://linux.do/';
 
   @Provide('pathStack') pathStack: NavPathStack = new NavPathStack();
 
@@ -39,6 +41,13 @@ struct Index {
     this.currentLanguage = AppSettings.getInstance().currentLanguage;
     this.selectCommunityText = L('select_community');
     
+    // Register Cloudflare challenge callback
+    CloudflareChallengeManager.getInstance().registerShowChallengeCallback((url: string) => {
+      console.info('[Index] Showing Cloudflare challenge for:', url);
+      this.challengeUrl = url;
+      this.showCloudflareChallenge = true;
+    });
+
     // Apply initial theme
     try {
       const appContext = this.getUIContext().getHostContext()?.getApplicationContext();
@@ -98,12 +107,13 @@ struct Index {
   build() {
     // WebViewHttpClientSetup must be placed at the top level outside Navigation
     // to ensure proper lifecycle management and WebView functionality
-    Column() {
-      // Hidden WebView setup for Cloudflare bypass - TOP LEVEL placement
-      WebViewHttpClientSetup()
-      
-      // Main navigation and UI content
-      Navigation(this.pathStack) {
+    Stack() {
+      Column() {
+        // Hidden WebView setup for Cloudflare bypass - TOP LEVEL placement
+        WebViewHttpClientSetup()
+
+        // Main navigation and UI content
+        Navigation(this.pathStack) {
         Stack() {
           // BACKGROUND LAYER
           Rect()
@@ -253,7 +263,15 @@ struct Index {
     }
     .width('100%')
     .height('100%')
+
+    // Cloudflare challenge overlay - shows on top of everything when needed
+    CloudflareChallengeView({
+      showChallenge: $showCloudflareChallenge
+    })
   }
+  .width('100%')
+  .height('100%')
+}
 
   @Builder PagesMap(name: string, param: Object) {
     if (name === 'CommunitiesView') {

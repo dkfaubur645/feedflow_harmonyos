@@ -5,13 +5,13 @@
         "name": "default",
         "type": "HarmonyOS",
         "material": {
-          "certpath": "C:\\Users\\zouyu\\.ohos\\config\\default_Feedflow_HtboTfgubiw3s4KH_3YX1rWIFfKqa_YXkyg_bSEqfCo=.cer",
+          "certpath": "/Users/zoujoe/.ohos/config/default_feedflow_harmonyos__eyco_Iled9k_zDE1xbsCT8tD3p1gur1DWVQ7nLZ-_4=.cer",
           "keyAlias": "debugKey",
-          "keyPassword": "0000001B62469ED3C965F75C3546A1036BECD00EC497652952AE8838E622749788DDCD803C9672AF39C7BE",
-          "profile": "C:\\Users\\zouyu\\.ohos\\config\\default_Feedflow_HtboTfgubiw3s4KH_3YX1rWIFfKqa_YXkyg_bSEqfCo=.p7b",
+          "keyPassword": "0000001B577E16A394F8E8BB0BB951E16D0DDC4B3E38D9F0AB9248D814C42ABA0D93D64A272FB6A7C8F24B",
+          "profile": "/Users/zoujoe/.ohos/config/default_feedflow_harmonyos__eyco_Iled9k_zDE1xbsCT8tD3p1gur1DWVQ7nLZ-_4=.p7b",
           "signAlg": "SHA256withECDSA",
-          "storeFile": "C:\\Users\\zouyu\\.ohos\\config\\default_Feedflow_HtboTfgubiw3s4KH_3YX1rWIFfKqa_YXkyg_bSEqfCo=.p12",
-          "storePassword": "0000001B451C55FA0EF3CC8A3E871BA0F86466D6A91B9805E20AC5645254C6AC3B4EEACE5A00AD1B875624"
+          "storeFile": "/Users/zoujoe/.ohos/config/default_feedflow_harmonyos__eyco_Iled9k_zDE1xbsCT8tD3p1gur1DWVQ7nLZ-_4=.p12",
+          "storePassword": "0000001BC6EA6D276D8B04CE68CDCE65C52C5731A5085C0EC8D652B9C233F316729E2A6C76E58631CFF2BD"
         }
       }
     ],

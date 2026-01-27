@@ -104,93 +104,274 @@ export struct WebViewHttpClientSetup {
 
 
 /**
- * ALTERNATIVE: If you need to show the WebView for manual Cloudflare challenge
- * (e.g., if there's a CAPTCHA that requires user interaction)
+ * Global Cloudflare Challenge Manager - Singleton to coordinate challenge display
+ */
+export class CloudflareChallengeManager {
+  private static instance: CloudflareChallengeManager | null = null;
+  private showChallengeCallback: ((url: string) => void) | null = null;
+  private challengeCompleteCallbacks: Array<() => void> = [];
+
+  private constructor() {}
+
+  static getInstance(): CloudflareChallengeManager {
+    if (!CloudflareChallengeManager.instance) {
+      CloudflareChallengeManager.instance = new CloudflareChallengeManager();
+    }
+    return CloudflareChallengeManager.instance;
+  }
+
+  /**
+   * Register callback to show challenge UI (called from Index.ets)
+   */
+  registerShowChallengeCallback(callback: (url: string) => void): void {
+    this.showChallengeCallback = callback;
+  }
+
+  /**
+   * Trigger challenge display (called when CLOUDFLARE_BLOCKED detected)
+   */
+  triggerChallenge(url: string = 'https://linux.do/'): void {
+    console.info('[ChallengeManager] Triggering challenge for:', url);
+    if (this.showChallengeCallback) {
+      this.showChallengeCallback(url);
+    }
+  }
+
+  /**
+   * Register a callback to be notified when challenge completes
+   */
+  onChallengeComplete(callback: () => void): void {
+    this.challengeCompleteCallbacks.push(callback);
+  }
+
+  /**
+   * Remove a challenge complete callback
+   */
+  offChallengeComplete(callback: () => void): void {
+    this.challengeCompleteCallbacks = this.challengeCompleteCallbacks.filter(cb => cb !== callback);
+  }
+
+  /**
+   * Notify all listeners that challenge is complete
+   */
+  notifyChallengeComplete(): void {
+    console.info('[ChallengeManager] Challenge complete, notifying listeners');
+    for (const callback of this.challengeCompleteCallbacks) {
+      try {
+        callback();
+      } catch (e) {
+        console.error('[ChallengeManager] Callback error:', String(e));
+      }
+    }
+  }
+}
+
+/**
+ * CloudflareChallengeView - Full screen overlay for manual Cloudflare challenge completion
+ * Place this in Index.ets alongside WebViewHttpClientSetup
  */
 @Component
 export struct CloudflareChallengeView {
   private controller: webview.WebviewController = new webview.WebviewController();
   private bridge: WebViewNativeBridge = new WebViewNativeBridge();
-  @State showWebView: boolean = false;
+  @Link @Watch('onShowChange') showChallenge: boolean;
   @State challengeUrl: string = 'https://linux.do/';
-  onChallengeComplete?: () => void;
+  @State isLoading: boolean = true;
+  @State challengePassed: boolean = false;
+
+  onShowChange(): void {
+    if (this.showChallenge) {
+      this.isLoading = true;
+      this.challengePassed = false;
+    }
+  }
 
   build() {
-    Column() {
-      if (this.showWebView) {
-        Column() {
-          Row() {
-            Text('Complete the security check')
-              .fontSize(16)
-              .fontWeight(FontWeight.Medium)
-            
-            Blank()
-            
-            Button('Done')
-              .onClick(() => {
-                this.extractCookiesAndClose();
-              })
-          }
-          .width('100%')
-          .padding(12)
-          .backgroundColor('#f5f5f5')
-
-          Web({ src: this.challengeUrl, controller: this.controller })
+    if (this.showChallenge) {
+      Column() {
+        // Semi-transparent overlay background
+        Stack() {
+          // Dark overlay
+          Column()
             .width('100%')
-            .height(400)
-            .javaScriptAccess(true)
-            .domStorageAccess(true)
-            .onControllerAttached(() => {
-              this.controller.registerJavaScriptProxy(
-                this.bridge,
-                'NativeBridge',
-                ['onFetchResult']
-              );
-              this.controller.refresh();
-            })
-            .onPageEnd((event) => {
-              console.info('[ChallengeView] Page loaded:', event.url);
-              // Auto-detect if challenge is complete (no challenge page)
-              if (!event.url.includes('challenge') && !event.url.includes('cdn-cgi')) {
-                // Challenge likely complete
-                this.extractCookiesAndClose();
+            .height('100%')
+            .backgroundColor('#80000000')
+
+          // Challenge dialog
+          Column({ space: 0 }) {
+            // Header
+            Row() {
+              Text('🛡️ Security Verification')
+                .fontSize(18)
+                .fontWeight(FontWeight.Bold)
+                .fontColor('#ffffff')
+
+              Blank()
+
+              Button({ type: ButtonType.Circle }) {
+                Text('✕')
+                  .fontSize(18)
+                  .fontColor('#ffffff')
               }
-            })
+              .width(36)
+              .height(36)
+              .backgroundColor('#ff4444')
+              .onClick(() => {
+                this.closeChallenge(false);
+              })
+            }
+            .width('100%')
+            .padding({ left: 16, right: 16, top: 12, bottom: 12 })
+            .backgroundColor('#333333')
+
+            // Instructions
+            Text('Please complete the security check below to continue browsing.')
+              .fontSize(14)
+              .fontColor('#888888')
+              .padding({ left: 16, right: 16, top: 8, bottom: 8 })
+              .width('100%')
+              .backgroundColor('#2a2a2a')
+
+            // WebView for challenge
+            Stack() {
+              Web({ src: this.challengeUrl, controller: this.controller })
+                .width('100%')
+                .height(450)
+                .javaScriptAccess(true)
+                .domStorageAccess(true)
+                .databaseAccess(true)
+                .onControllerAttached(() => {
+                  console.info('[ChallengeView] Controller attached');
+                  try {
+                    this.controller.registerJavaScriptProxy(
+                      this.bridge,
+                      'NativeBridge',
+                      ['onFetchResult']
+                    );
+                    this.controller.refresh();
+                  } catch (e) {
+                    console.error('[ChallengeView] Failed to setup bridge:', String(e));
+                  }
+                })
+                .onPageBegin(() => {
+                  this.isLoading = true;
+                })
+                .onPageEnd((event) => {
+                  this.isLoading = false;
+                  console.info('[ChallengeView] Page loaded:', event.url);
+                  // Auto-detect if challenge is complete
+                  this.checkChallengeStatus(event.url);
+                })
+                .onErrorReceive((event) => {
+                  console.error('[ChallengeView] Error:', event.error.getErrorInfo());
+                  this.isLoading = false;
+                })
+
+              if (this.isLoading) {
+                Column() {
+                  LoadingProgress()
+                    .width(40)
+                    .height(40)
+                    .color('#ffffff')
+                  Text('Loading...')
+                    .fontSize(14)
+                    .fontColor('#888888')
+                    .margin({ top: 12 })
+                }
+                .width('100%')
+                .height('100%')
+                .justifyContent(FlexAlign.Center)
+                .backgroundColor('#1a1a1a')
+              }
+            }
+
+            // Done button
+            Row({ space: 12 }) {
+              Button('Retry')
+                .fontSize(16)
+                .fontColor('#ffffff')
+                .backgroundColor('#666666')
+                .width('40%')
+                .height(48)
+                .onClick(() => {
+                  try {
+                    this.controller.refresh();
+                  } catch (e) {
+                    console.error('[ChallengeView] Refresh failed:', String(e));
+                  }
+                })
+
+              Button(this.challengePassed ? '✓ Continue' : 'Done')
+                .fontSize(16)
+                .fontColor('#ffffff')
+                .backgroundColor(this.challengePassed ? '#4CAF50' : '#2196F3')
+                .width('40%')
+                .height(48)
+                .onClick(() => {
+                  this.closeChallenge(true);
+                })
+            }
+            .width('100%')
+            .padding(16)
+            .backgroundColor('#2a2a2a')
+            .justifyContent(FlexAlign.Center)
+          }
+          .width('95%')
+          .borderRadius(12)
+          .clip(true)
+          .backgroundColor('#1a1a1a')
         }
         .width('100%')
-        .borderRadius(8)
-        .clip(true)
+        .height('100%')
       }
+      .width('100%')
+      .height('100%')
+      .position({ x: 0, y: 0 })
+      .zIndex(1000)
     }
   }
 
   /**
-   * Show the WebView for manual challenge completion
+   * Set the challenge URL
    */
-  showChallenge(url?: string): void {
-    if (url) {
-      this.challengeUrl = url;
-    }
-    this.showWebView = true;
+  setChallengeUrl(url: string): void {
+    this.challengeUrl = url;
   }
 
-  private async extractCookiesAndClose(): Promise<void> {
-    try {
-      // Get cookies from WebCookieManager
-      const cookies = webview.WebCookieManager.fetchCookieSync(this.challengeUrl);
-      console.info('[ChallengeView] Extracted cookies:', cookies.substring(0, 100) + '...');
-      
-      // Initialize the HTTP client with this controller
+  private checkChallengeStatus(url: string): void {
+    // If URL doesn't contain challenge indicators, likely passed
+    const isChallengePage = url.includes('challenge') ||
+                            url.includes('cdn-cgi') ||
+                            url.includes('_cf_chl') ||
+                            url.includes('ray_id');
+
+    if (!isChallengePage && url.includes('linux.do')) {
+      console.info('[ChallengeView] Challenge appears to be passed');
+      this.challengePassed = true;
+
+      // Re-initialize WebViewHttpClient with this controller that has valid cookies
       WebViewHttpClient.getInstance().initialize(this.controller);
-      
-      this.showWebView = false;
-      
-      if (this.onChallengeComplete) {
-        this.onChallengeComplete();
+    }
+  }
+
+  private async closeChallenge(success: boolean): Promise<void> {
+    try {
+      if (success) {
+        // Extract and apply cookies
+        const cookies = webview.WebCookieManager.fetchCookieSync(this.challengeUrl);
+        console.info('[ChallengeView] Extracted cookies:', cookies ? cookies.substring(0, 100) + '...' : 'none');
+
+        // Re-initialize the HTTP client with this controller
+        WebViewHttpClient.getInstance().initialize(this.controller);
+
+        // Notify manager that challenge is complete
+        CloudflareChallengeManager.getInstance().notifyChallengeComplete();
       }
     } catch (e) {
       console.error('[ChallengeView] Failed to extract cookies:', String(e));
     }
+
+    this.showChallenge = false;
   }
 }
 

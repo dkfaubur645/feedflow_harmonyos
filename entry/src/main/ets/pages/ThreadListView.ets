@@ -2,6 +2,7 @@ import { Community, IForumService, Thread, User, ThreadDetailParam } from '../mo
 import { AvatarView } from '../components/AvatarView';
 import { DatabaseManager } from '../database/DatabaseManager';
 import { PrefetchManager } from '../utils/PrefetchManager';
+import { CloudflareChallengeManager } from '../services/WebViewHttpClientSetup';
 import promptAction from '@ohos.promptAction';
 import { L } from '../services/AppSettings';
 
@@ -17,9 +18,22 @@ export struct ThreadListView {
   @State isLocal: boolean = false;
   @State hasMore: boolean = true;
   private scroller: Scroller = new Scroller();
+  private challengeCompleteCallback: () => void = () => {};
 
   aboutToAppear() {
+    // Register for Cloudflare challenge completion to auto-retry
+    this.challengeCompleteCallback = () => {
+      console.info('[S003] Cloudflare challenge complete, retrying...');
+      this.loadData(true);
+    };
+    CloudflareChallengeManager.getInstance().onChallengeComplete(this.challengeCompleteCallback);
+
     this.loadInitialData();
+  }
+
+  aboutToDisappear() {
+    // Unregister callback
+    CloudflareChallengeManager.getInstance().offChallengeComplete(this.challengeCompleteCallback);
   }
 
   async loadInitialData() {
@@ -101,6 +115,8 @@ export struct ThreadListView {
             message: L('cloudflare_blocked'),
             duration: 3000
           });
+          // Trigger Cloudflare challenge view
+          CloudflareChallengeManager.getInstance().triggerChallenge('https://linux.do/');
         } else {
           promptAction.showToast({
             message: L('threads_load_failed'),
